@@ -1,0 +1,256 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum CustomerStatus {
+  active
+  inactive
+}
+
+enum PackageStatus {
+  active
+  expired
+  completed
+}
+
+enum PackageType {
+  lesson
+  booking
+}
+
+enum CourtType {
+  indoor
+  outdoor
+}
+
+enum CourtStatus {
+  available
+  maintenance
+}
+
+enum CheckinBy {
+  customer
+  admin
+}
+
+enum CheckinStatus {
+  confirmed
+  cancelled
+}
+
+enum ScheduleSectionSlotStatus {
+  planned
+  checked_in
+  cancelled
+  locked
+}
+
+enum AdminRole {
+  super_admin
+  admin
+  staff
+}
+
+model Customer {
+  id        String   @id @default(uuid())
+  name      String
+  phone     String   @unique
+  email     String?
+  avatarUrl String?  @map("avatar_url")
+  address   String?
+  description String?
+  status    CustomerStatus @default(active)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  lessonPackages  LessonPackage[]
+  bookingPackages BookingPackage[]
+  scheduleSections ScheduleSection[]
+  checkinRecords  CheckinRecord[]
+
+  @@map("customers")
+}
+
+model AdminUser {
+  id           String    @id @default(uuid())
+  name         String
+  email        String    @unique
+  passwordHash String    @map("password_hash")
+  role         AdminRole @default(staff)
+  status       CustomerStatus @default(active)
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  checkinRecords CheckinRecord[] @relation("AdminCheckins")
+
+  @@map("admin_users")
+}
+
+model Coach {
+  id         String   @id @default(uuid())
+  name       String
+  phone      String
+  avatarUrl  String?  @map("avatar_url")
+  speciality String?
+  status     CustomerStatus @default(active)
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  lessonPackages LessonPackage[]
+  checkinRecords CheckinRecord[]
+
+  @@map("coaches")
+}
+
+model Court {
+  id        String      @id @default(uuid())
+  name      String
+  type      CourtType   @default(indoor)
+  status    CourtStatus @default(available)
+  sortOrder Int         @default(0) @map("sort_order")
+  createdAt DateTime    @default(now()) @map("created_at")
+  updatedAt DateTime    @updatedAt @map("updated_at")
+
+  weeklySlots          WeeklySlot[]
+  scheduleSectionSlots ScheduleSectionSlot[]
+  checkinRecords       CheckinRecord[]
+
+  @@map("courts")
+}
+
+model LessonPackage {
+  id             String        @id @default(uuid())
+  customerId     String        @map("customer_id")
+  coachId        String?       @map("coach_id")
+  totalSessions  Int           @map("total_sessions")
+  usedSessions   Int           @default(0) @map("used_sessions")
+  level          String        @default("Cơ bản")
+  startDate      DateTime      @map("start_date") @db.Date
+  expiryDate     DateTime      @map("expiry_date") @db.Date
+  status         PackageStatus @default(active)
+  createdAt      DateTime      @default(now()) @map("created_at")
+  updatedAt      DateTime      @updatedAt @map("updated_at")
+
+  customer    Customer       @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  coach       Coach?         @relation(fields: [coachId], references: [id], onDelete: SetNull)
+  weeklySlots WeeklySlot[]
+  scheduleSections ScheduleSection[] @relation("LessonPackageSections")
+  checkinRecords CheckinRecord[]
+
+  @@map("lesson_packages")
+}
+
+model BookingPackage {
+  id             String        @id @default(uuid())
+  customerId     String        @map("customer_id")
+  totalHours     Decimal       @map("total_hours") @db.Decimal(6, 1)
+  usedHours      Decimal       @default(0) @map("used_hours") @db.Decimal(6, 1)
+  startDate      DateTime      @map("start_date") @db.Date
+  expiryDate     DateTime      @map("expiry_date") @db.Date
+  status         PackageStatus @default(active)
+  createdAt      DateTime      @default(now()) @map("created_at")
+  updatedAt      DateTime      @updatedAt @map("updated_at")
+
+  customer    Customer       @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  weeklySlots WeeklySlot[]
+  scheduleSections ScheduleSection[] @relation("BookingPackageSections")
+  checkinRecords CheckinRecord[]
+
+  @@map("booking_packages")
+}
+
+model WeeklySlot {
+  id              String      @id @default(uuid())
+  packageType     PackageType? @map("package_type")
+  lessonPackageId String?     @map("lesson_package_id")
+  bookingPackageId String?    @map("booking_package_id")
+  scheduleSectionId String?   @map("schedule_section_id")
+  dayOfWeek       Int         @map("day_of_week")
+  timeStart       DateTime    @map("time_start") @db.Time()
+  timeEnd         DateTime    @map("time_end") @db.Time()
+  courtId         String?     @map("court_id")
+  createdAt       DateTime    @default(now()) @map("created_at")
+
+  lessonPackage  LessonPackage?  @relation(fields: [lessonPackageId], references: [id], onDelete: Cascade)
+  bookingPackage BookingPackage? @relation(fields: [bookingPackageId], references: [id], onDelete: Cascade)
+  scheduleSection ScheduleSection? @relation(fields: [scheduleSectionId], references: [id], onDelete: Cascade)
+  court          Court?          @relation(fields: [courtId], references: [id], onDelete: SetNull)
+
+  @@map("weekly_slots")
+}
+
+model ScheduleSection {
+  id          String      @id @default(uuid())
+  customerId  String      @map("customer_id")
+  name        String
+  description String?
+  entitlementType PackageType? @map("entitlement_type")
+  lessonPackageId String? @map("lesson_package_id")
+  bookingPackageId String? @map("booking_package_id")
+  createdAt   DateTime    @default(now()) @map("created_at")
+  updatedAt   DateTime    @updatedAt @map("updated_at")
+
+  customer     Customer             @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  lessonPackage LessonPackage? @relation("LessonPackageSections", fields: [lessonPackageId], references: [id], onDelete: SetNull)
+  bookingPackage BookingPackage? @relation("BookingPackageSections", fields: [bookingPackageId], references: [id], onDelete: SetNull)
+  weeklySlots  WeeklySlot[]
+  scheduleSlots ScheduleSectionSlot[]
+  checkinRecords CheckinRecord[]
+
+  @@map("schedule_sections")
+}
+
+model ScheduleSectionSlot {
+  id                String   @id @default(uuid())
+  scheduleSectionId String   @map("schedule_section_id")
+  slotDate          DateTime @map("slot_date") @db.Date
+  dayOfWeek         Int      @map("day_of_week")
+  timeStart         DateTime @map("time_start") @db.Time()
+  timeEnd           DateTime @map("time_end") @db.Time()
+  courtId           String?  @map("court_id")
+  status            ScheduleSectionSlotStatus @default(planned)
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  scheduleSection ScheduleSection @relation(fields: [scheduleSectionId], references: [id], onDelete: Cascade)
+  court           Court?          @relation(fields: [courtId], references: [id], onDelete: SetNull)
+  checkinRecords  CheckinRecord[]
+
+  @@index([scheduleSectionId, slotDate])
+  @@map("schedule_section_slots")
+}
+
+model CheckinRecord {
+  id              String        @id @default(uuid())
+  customerId      String        @map("customer_id")
+  packageType     PackageType?  @map("package_type")
+  lessonPackageId String?       @map("lesson_package_id")
+  bookingPackageId String?      @map("booking_package_id")
+  scheduleSectionId String?     @map("schedule_section_id")
+  scheduleSectionSlotId String? @map("schedule_section_slot_id")
+  checkinTime     DateTime      @default(now()) @map("checkin_time")
+  checkinBy       CheckinBy     @default(customer) @map("checkin_by")
+  adminId         String?       @map("admin_id")
+  courtId         String?       @map("court_id")
+  coachId         String?       @map("coach_id")
+  sessionDate     DateTime      @map("session_date") @db.Date
+  timeSlot        String        @map("time_slot")
+  note            String?
+  status          CheckinStatus @default(confirmed)
+  createdAt       DateTime      @default(now()) @map("created_at")
+
+  customer       Customer        @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  lessonPackage  LessonPackage?  @relation(fields: [lessonPackageId], references: [id], onDelete: SetNull)
+  bookingPackage BookingPackage? @relation(fields: [bookingPackageId], references: [id], onDelete: SetNull)
+  scheduleSection ScheduleSection? @relation(fields: [scheduleSectionId], references: [id], onDelete: SetNull)
+  scheduleSectionSlot ScheduleSectionSlot? @relation(fields: [scheduleSectionSlotId], references: [id], onDelete: SetNull)
+  admin          AdminUser?      @relation("AdminCheckins", fields: [adminId], references: [id], onDelete: SetNull)
+  court          Court?          @relation(fields: [courtId], references: [id], onDelete: SetNull)
+  coach          Coach?          @relation(fields: [coachId], references: [id], onDelete: SetNull)
+
+  @@map("checkin_records")
+}
